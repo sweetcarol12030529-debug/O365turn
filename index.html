@@ -1,594 +1,961 @@
 <!DOCTYPE html>
-<html lang="zh-TW">
+<html lang="zh-Hant">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>M365 轉落地版 Office 防跑版轉檔系統 (免安裝離線版)</title>
-    <!-- 引入 Tailwind CSS 進行現代化介面排版 -->
+    <title>M365 Office 跨版本格式修復與轉檔系統</title>
+    <!-- 引入 Tailwind CSS 進行現代化排版設計 -->
     <script src="https://cdn.tailwindcss.com"></script>
-    <!-- 引入 JSZip 用於在瀏覽器端無損解析與重組 .docx 與 .xlsx 的 OpenXML 結構 -->
+    <!-- 引入 JSZip 用於本地端解壓縮與重組 .docx / .xlsx (OpenXML) -->
     <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
-    <!-- 引入 Lucide Icons 提供清晰的操作圖示 -->
+    <!-- 引入 Lucide Icons -->
     <script src="https://unpkg.com/lucide@latest"></script>
     <style>
-        @import url('https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;600;700&display=swap');
+        @import url('https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@300;400;500;600;700&display=swap');
         body {
             font-family: 'Noto Sans TC', -apple-system, BlinkMacSystemFont, sans-serif;
-            background-color: #f8fafc;
-        }
-        .drop-zone {
-            transition: all 0.25s cubic-bezier(0.4, 0, 0.2, 1);
-        }
-        .drop-zone.dragover {
-            border-color: #2563eb;
-            background-color: #eff6ff;
-            transform: scale(1.01);
+            background-color: #f1f5f9;
+            color: #1e293b;
         }
         /* 自訂捲軸樣式 */
         ::-webkit-scrollbar {
-            width: 6px;
-            height: 6px;
+            width: 8px;
+            height: 8px;
         }
         ::-webkit-scrollbar-track {
             background: #f1f5f9;
         }
         ::-webkit-scrollbar-thumb {
             background: #cbd5e1;
-            border-radius: 3px;
+            border-radius: 4px;
         }
         ::-webkit-scrollbar-thumb:hover {
             background: #94a3b8;
         }
+        /* 拖曳區動畫效果 */
+        .drop-zone-active {
+            border-color: #2563eb !important;
+            background-color: #eff6ff !important;
+            transform: scale(1.01);
+        }
+        /* 紙張邊界預覽容器 */
+        .page-preview {
+            aspect-ratio: 210 / 297;
+            background: white;
+            box-shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.1), 0 8px 10px -6px rgba(0, 0, 0, 0.1);
+            position: relative;
+            transition: all 0.2s ease;
+        }
+        .page-content-area {
+            border: 1.5px dashed #3b82f6;
+            background-color: rgba(59, 130, 246, 0.05);
+            position: absolute;
+            transition: all 0.2s ease;
+            display: flex;
+            flex-direction: column;
+            justify-content: flex-start;
+            padding: 8px;
+            overflow: hidden;
+        }
     </style>
 </head>
-<body class="min-h-screen text-slate-800 flex flex-col">
+<body class="min-h-screen flex flex-col">
 
     <!-- 頂部導覽列 -->
-    <header class="bg-white border-b border-slate-200 sticky top-0 z-10 shadow-sm">
-        <div class="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between">
+    <header class="bg-white border-b border-slate-200 sticky top-0 z-30 shadow-sm">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between">
             <div class="flex items-center space-x-3">
-                <div class="bg-blue-600 text-white p-2 rounded-lg shadow-sm">
-                    <i data-lucide="file-check-2" class="w-6 h-6"></i>
+                <div class="w-10 h-10 bg-blue-600 rounded-xl flex items-center justify-center text-white shadow-md shadow-blue-200">
+                    <i data-lucide="file-cog" class="w-6 h-6"></i>
                 </div>
                 <div>
-                    <h1 class="text-lg font-bold text-slate-900 tracking-tight">M365 轉落地版 Office 防跑版系統</h1>
-                    <p class="text-xs text-slate-500">純瀏覽器端 OpenXML 底層結構修復 • 檔案不上傳雲端 • 100% 隱私安全</p>
+                    <h1 class="text-lg font-bold text-slate-900 leading-tight">M365 Office 跨版本格式修復系統</h1>
+                    <p class="text-xs text-slate-500">解決 O365 雲端匯出至單機版 Office 的表格跑版與邊界偏移問題</p>
                 </div>
             </div>
-            <div class="hidden sm:flex items-center space-x-2 text-xs font-medium bg-emerald-50 text-emerald-700 px-3 py-1.5 rounded-full border border-emerald-200">
-                <span class="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span>
-                <span>離線引擎就緒 (免安裝)</span>
+            <div class="flex items-center space-x-2 text-xs font-medium bg-emerald-50 text-emerald-700 px-3 py-1.5 rounded-full border border-emerald-200">
+                <i data-lucide="shield-check" class="w-4 h-4"></i>
+                <span>100% 本地端瀏覽器處理・檔案不離機</span>
             </div>
         </div>
     </header>
 
-    <!-- 主要內容區 -->
-    <main class="flex-grow max-w-6xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-6">
-
-        <!-- 原理說明與防跑版機制卡片 -->
-        <div class="bg-white rounded-xl border border-slate-200 p-5 shadow-sm">
-            <div class="flex flex-col md:flex-row md:items-center justify-between gap-4">
-                <div>
-                    <h2 class="text-sm font-bold text-slate-800 flex items-center gap-2">
-                        <i data-lucide="shield-check" class="w-4 h-4 text-blue-600"></i>
-                        為什麼 M365 檔案在落地版 (Office 2016/2019/2021) 會跑版？本系統如何解決？
+    <!-- 主內容區 -->
+    <main class="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-8">
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-8">
+            
+            <!-- 左側欄：檔案上傳與處理選項 (佔 7 欄) -->
+            <div class="lg:col-span-7 space-y-6">
+                
+                <!-- 1. 檔案上傳區塊 -->
+                <section class="bg-white rounded-2xl shadow-sm border border-slate-200 p-6">
+                    <h2 class="text-base font-bold text-slate-800 mb-4 flex items-center gap-2">
+                        <span class="w-6 h-6 rounded-full bg-blue-100 text-blue-700 text-xs flex items-center justify-center font-bold">1</span>
+                        匯入 M365 / O365 檔案
                     </h2>
-                    <p class="text-xs text-slate-600 mt-1 leading-relaxed">
-                        M365 預設使用新版排版引擎與動態函數，直接用買斷版開啟會觸發「強制重算行距」與「#NAME? 公式錯誤」。本系統直接修改檔案底層 XML，保留原始視覺樣式並注入相容性鎖定標籤。
-                    </p>
-                </div>
-                <div class="flex flex-wrap gap-2 shrink-0">
-                    <span class="px-2.5 py-1 bg-blue-50 text-blue-700 text-xs rounded-md font-medium border border-blue-100">Word 相容模式鎖定</span>
-                    <span class="px-2.5 py-1 bg-indigo-50 text-indigo-700 text-xs rounded-md font-medium border border-indigo-100">Aptos 雲端字型替換</span>
-                    <span class="px-2.5 py-1 bg-emerald-50 text-emerald-700 text-xs rounded-md font-medium border border-emerald-100">Excel 動態函數快取保護</span>
-                </div>
-            </div>
-        </div>
-
-        <!-- 設定與選項區塊 -->
-        <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
-            <!-- 左側：轉檔目標設定 -->
-            <div class="bg-white rounded-xl border border-slate-200 p-5 shadow-sm space-y-4">
-                <h3 class="text-sm font-bold text-slate-900 border-b border-slate-100 pb-3 flex items-center gap-2">
-                    <i data-lucide="sliders" class="w-4 h-4 text-slate-500"></i>
-                    防跑版參數設定
-                </h3>
-
-                <!-- 目標落地版版本 -->
-                <div>
-                    <label class="block text-xs font-semibold text-slate-700 mb-1.5">目標落地版 Office 版本</label>
-                    <select id="targetVersion" class="w-full text-sm rounded-lg border-slate-300 border p-2.5 bg-slate-50 focus:bg-white focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none">
-                        <option value="15" selected>Office 2016 / 2019 / 2021 標準版 (推薦，最穩定不跑版)</option>
-                        <option value="14">Office 2010 / 2013 傳統版 (舊環境相容)</option>
-                    </select>
-                    <p class="text-[11px] text-slate-500 mt-1">鎖定 Word 排版引擎版本號，防止開啟時自動重排段落與分頁。</p>
-                </div>
-
-                <!-- 修復項目勾選 -->
-                <div class="space-y-2.5 pt-2">
-                    <label class="block text-xs font-semibold text-slate-700">自動防跑版修復項目</label>
                     
-                    <label class="flex items-start gap-2.5 cursor-pointer">
-                        <input type="checkbox" id="optFixFonts" checked class="mt-0.5 rounded text-blue-600 focus:ring-blue-500">
-                        <div class="text-xs">
-                            <span class="font-medium text-slate-800 block">雲端字型自動對應 (Aptos → 標楷/正黑/Calibri)</span>
-                            <span class="text-slate-500">避免落地版缺少 M365 預設字型導致字距變寬、表格撐爆。</span>
+                    <div id="dropZone" class="border-2 border-dashed border-slate-300 rounded-xl p-8 text-center cursor-pointer transition-all hover:border-blue-400 hover:bg-slate-50">
+                        <input type="file" id="fileInput" accept=".docx,.xlsx" class="hidden">
+                        <div id="uploadPrompt">
+                            <div class="w-14 h-14 bg-blue-50 text-blue-600 rounded-full flex items-center justify-center mx-auto mb-3">
+                                <i data-lucide="upload-cloud" class="w-7 h-7"></i>
+                            </div>
+                            <p class="text-sm font-semibold text-slate-700">點擊此處選擇檔案，或將檔案拖曳至此</p>
+                            <p class="text-xs text-slate-500 mt-1">支援格式：<span class="font-medium text-blue-600">.docx</span> (Word)、<span class="font-medium text-emerald-600">.xlsx</span> (Excel)</p>
                         </div>
-                    </label>
 
-                    <label class="flex items-start gap-2.5 cursor-pointer">
-                        <input type="checkbox" id="optFixWordLayout" checked class="mt-0.5 rounded text-blue-600 focus:ring-blue-500">
-                        <div class="text-xs">
-                            <span class="font-medium text-slate-800 block">Word 表格與行距相容性鎖定</span>
-                            <span class="text-slate-500">注入 compatibilityMode 與固定行高保護參數。</span>
-                        </div>
-                    </label>
-
-                    <label class="flex items-start gap-2.5 cursor-pointer">
-                        <input type="checkbox" id="optFixExcelFormula" checked class="mt-0.5 rounded text-blue-600 focus:ring-blue-500">
-                        <div class="text-xs">
-                            <span class="font-medium text-slate-800 block">Excel 動態陣列與新函數保護</span>
-                            <span class="text-slate-500">為 XLOOKUP/FILTER 等函數補全 _xlfn. 前綴並鎖定快取數值，防止 #NAME?。</span>
-                        </div>
-                    </label>
-
-                    <label class="flex items-start gap-2.5 cursor-pointer">
-                        <input type="checkbox" id="optStripModernTags" checked class="mt-0.5 rounded text-blue-600 focus:ring-blue-500">
-                        <div class="text-xs">
-                            <span class="font-medium text-slate-800 block">清除 M365 雲端協作與新版獨占標記</span>
-                            <span class="text-slate-500">移除會導致舊版開啟跳出「檔案損毀需修復」的延伸 XML 屬性。</span>
-                        </div>
-                    </label>
-                </div>
-            </div>
-
-            <!-- 右側：拖曳上傳區與檔案處理清單 -->
-            <div class="lg:col-span-2 flex flex-col space-y-4">
-                <!-- 拖曳上傳區 -->
-                <div id="dropZone" class="drop-zone bg-white border-2 border-dashed border-slate-300 rounded-xl p-8 text-center cursor-pointer hover:border-blue-400 flex flex-col items-center justify-center min-h-[210px]">
-                    <input type="file" id="fileInput" multiple accept=".docx,.xlsx" class="hidden">
-                    <div class="w-12 h-12 rounded-full bg-blue-50 text-blue-600 flex items-center justify-center mb-3">
-                        <i data-lucide="upload-cloud" class="w-6 h-6"></i>
-                    </div>
-                    <p class="text-base font-bold text-slate-800">點擊選擇檔案，或將 M365 檔案拖曳至此</p>
-                    <p class="text-xs text-slate-500 mt-1">支援批次處理多個 <span class="font-semibold text-blue-600">.docx (Word)</span> 與 <span class="font-semibold text-emerald-600">.xlsx (Excel)</span> 檔案</p>
-                    <div class="mt-4">
-                        <span class="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-blue-600 text-white text-xs font-medium shadow-sm hover:bg-blue-700 transition">
-                            <i data-lucide="folder-open" class="w-4 h-4"></i>
-                            瀏覽電腦檔案
-                        </span>
-                    </div>
-                </div>
-
-                <!-- 轉換佇列與結果列表 -->
-                <div id="resultSection" class="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden hidden">
-                    <div class="px-5 py-3.5 bg-slate-50 border-b border-slate-200 flex items-center justify-between">
-                        <div class="flex items-center gap-2">
-                            <i data-lucide="list-checks" class="w-4 h-4 text-blue-600"></i>
-                            <h3 class="text-sm font-bold text-slate-800">轉換處理清單 (<span id="fileCount">0</span>)</h3>
-                        </div>
-                        <div class="flex items-center gap-2">
-                            <button id="downloadAllBtn" class="hidden inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-emerald-600 text-white text-xs font-medium hover:bg-emerald-700 transition shadow-sm">
-                                <i data-lucide="archive" class="w-3.5 h-3.5"></i>
-                                全部打包下載 (.zip)
+                        <!-- 已選擇檔案的資訊顯示 -->
+                        <div id="fileInfo" class="hidden flex items-center justify-between bg-slate-50 p-4 rounded-lg border border-slate-200 text-left">
+                            <div class="flex items-center space-x-3 overflow-hidden">
+                                <div id="fileIconBg" class="w-10 h-10 rounded-lg bg-blue-100 text-blue-600 flex items-center justify-center shrink-0">
+                                    <i id="fileIcon" data-lucide="file-text" class="w-5 h-5"></i>
+                                </div>
+                                <div class="truncate">
+                                    <p id="fileName" class="text-sm font-bold text-slate-800 truncate">filename.docx</p>
+                                    <p id="fileMeta" class="text-xs text-slate-500">大小：0 KB | 類型：Word 文件</p>
+                                </div>
+                            </div>
+                            <button type="button" id="clearFileBtn" class="text-slate-400 hover:text-red-500 p-1.5 rounded-lg hover:bg-red-50 transition-colors" title="移除檔案">
+                                <i data-lucide="x" class="w-5 h-5"></i>
                             </button>
-                            <button id="clearAllBtn" class="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white text-slate-600 text-xs font-medium hover:bg-slate-50 transition">
-                                清空
+                        </div>
+                    </div>
+                </section>
+
+                <!-- 2. Word 專屬設定：邊界與表格修復 (預設顯示，上傳 Excel 時切換) -->
+                <section id="wordSettings" class="bg-white rounded-2xl shadow-sm border border-slate-200 p-6 space-y-6">
+                    <div class="flex items-center justify-between border-b border-slate-100 pb-3">
+                        <h2 class="text-base font-bold text-slate-800 flex items-center gap-2">
+                            <span class="w-6 h-6 rounded-full bg-blue-100 text-blue-700 text-xs flex items-center justify-center font-bold">2</span>
+                            Word (.docx) 邊界設定與跑版修復
+                        </h2>
+                        <span class="text-xs font-medium text-blue-600 bg-blue-50 px-2.5 py-1 rounded-md">相容單機版 2013-2021</span>
+                    </div>
+
+                    <!-- 邊界快速範本 -->
+                    <div>
+                        <label class="block text-xs font-bold text-slate-600 uppercase tracking-wider mb-2">快速套用邊界預設值 (單位：公分 cm)</label>
+                        <div class="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                            <button type="button" onclick="applyMarginPreset(2.54, 2.54, 3.17, 3.17, 0, '標準')" class="preset-btn border border-slate-200 rounded-lg py-2 px-3 text-xs font-medium hover:border-blue-500 hover:bg-blue-50 hover:text-blue-700 transition-all text-left">
+                                <div class="font-bold">標準 (Standard)</div>
+                                <div class="text-[11px] text-slate-500">上下2.54 / 左右3.17</div>
+                            </button>
+                            <button type="button" onclick="applyMarginPreset(1.27, 1.27, 1.27, 1.27, 0, '窄')" class="preset-btn border border-slate-200 rounded-lg py-2 px-3 text-xs font-medium hover:border-blue-500 hover:bg-blue-50 hover:text-blue-700 transition-all text-left">
+                                <div class="font-bold">窄 (Narrow)</div>
+                                <div class="text-[11px] text-slate-500">四邊皆為 1.27</div>
+                            </button>
+                            <button type="button" onclick="applyMarginPreset(2.54, 2.54, 1.91, 1.91, 0, '適中')" class="preset-btn border border-slate-200 rounded-lg py-2 px-3 text-xs font-medium hover:border-blue-500 hover:bg-blue-50 hover:text-blue-700 transition-all text-left">
+                                <div class="font-bold">適中 (Moderate)</div>
+                                <div class="text-[11px] text-slate-500">上下2.54 / 左右1.91</div>
+                            </button>
+                            <button type="button" onclick="applyMarginPreset(2.0, 2.0, 2.0, 2.0, 0, '公文/簡報常用')" class="preset-btn border border-slate-200 rounded-lg py-2 px-3 text-xs font-medium hover:border-blue-500 hover:bg-blue-50 hover:text-blue-700 transition-all text-left">
+                                <div class="font-bold">對稱 2cm</div>
+                                <div class="text-[11px] text-slate-500">四邊皆為 2.00</div>
                             </button>
                         </div>
                     </div>
 
-                    <!-- 檔案列表容器 -->
-                    <div id="fileList" class="divide-y divide-slate-100 max-h-[380px] overflow-y-auto">
-                        <!-- 動態插入檔案項目 -->
+                    <!-- 自訂邊界數值輸入 -->
+                    <div class="grid grid-cols-2 sm:grid-cols-3 gap-4 bg-slate-50 p-4 rounded-xl border border-slate-200">
+                        <div class="col-span-2 sm:col-span-3 flex items-center justify-between mb-1">
+                            <label class="flex items-center space-x-2 text-sm font-medium text-slate-700 cursor-pointer">
+                                <input type="checkbox" id="enableCustomMargins" checked class="w-4 h-4 text-blue-600 rounded border-slate-300 focus:ring-blue-500">
+                                <span>強制覆寫文件邊界（統一所有節區的頁面邊界）</span>
+                            </label>
+                        </div>
+                        
+                        <div>
+                            <label class="block text-xs font-medium text-slate-600 mb-1">上邊界 (Top cm)</label>
+                            <input type="number" id="marginTop" value="2.54" step="0.1" min="0" max="10" class="margin-input w-full px-3 py-1.5 bg-white border border-slate-300 rounded-lg text-sm focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none">
+                        </div>
+                        <div>
+                            <label class="block text-xs font-medium text-slate-600 mb-1">下邊界 (Bottom cm)</label>
+                            <input type="number" id="marginBottom" value="2.54" step="0.1" min="0" max="10" class="margin-input w-full px-3 py-1.5 bg-white border border-slate-300 rounded-lg text-sm focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none">
+                        </div>
+                        <div>
+                            <label class="block text-xs font-medium text-slate-600 mb-1">裝訂線 (Gutter cm)</label>
+                            <input type="number" id="marginGutter" value="0" step="0.1" min="0" max="5" class="margin-input w-full px-3 py-1.5 bg-white border border-slate-300 rounded-lg text-sm focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none">
+                        </div>
+                        <div>
+                            <label class="block text-xs font-medium text-slate-600 mb-1">左邊界 (Left cm)</label>
+                            <input type="number" id="marginLeft" value="3.17" step="0.1" min="0" max="10" class="margin-input w-full px-3 py-1.5 bg-white border border-slate-300 rounded-lg text-sm focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none">
+                        </div>
+                        <div>
+                            <label class="block text-xs font-medium text-slate-600 mb-1">右邊界 (Right cm)</label>
+                            <input type="number" id="marginRight" value="3.17" step="0.1" min="0" max="10" class="margin-input w-full px-3 py-1.5 bg-white border border-slate-300 rounded-lg text-sm focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none">
+                        </div>
+                        <div>
+                            <label class="block text-xs font-medium text-slate-600 mb-1">紙張方向</label>
+                            <select id="pageOrientation" class="margin-input w-full px-3 py-1.5 bg-white border border-slate-300 rounded-lg text-sm focus:ring-2 focus:ring-blue-500 outline-none">
+                                <option value="keep">保留各頁原方向 (推薦)</option>
+                                <option value="portrait">強制全部直向 (A4)</option>
+                                <option value="landscape">強制全部橫向 (A4)</option>
+                            </select>
+                        </div>
+                    </div>
+
+                    <!-- 核心表格與相容性修復選項 -->
+                    <div class="space-y-3">
+                        <label class="block text-xs font-bold text-slate-600 uppercase tracking-wider">表格與跨版本排版修復引擎</label>
+                        
+                        <label class="flex items-start space-x-3 p-3 rounded-xl border border-slate-200 hover:bg-slate-50 cursor-pointer transition-colors">
+                            <input type="checkbox" id="fixTableLayout" class="mt-0.5 w-4 h-4 text-blue-600 rounded border-slate-300 focus:ring-blue-500">
+                            <div>
+                                <div class="text-sm font-semibold text-slate-800">鎖定表格固定欄寬 (Fixed Table Layout)</div>
+                                <div class="text-xs text-slate-500">僅建議在表格變寬爆版時勾選。部分 M365 複雜多欄表格若強制鎖定固定欄寬，反而可能造成欄寬錯位。</div>
+                            </div>
+                        </label>
+
+                        <label class="flex items-start space-x-3 p-3 rounded-xl border border-slate-200 hover:bg-slate-50 cursor-pointer transition-colors">
+                            <input type="checkbox" id="fixRowHeight" checked class="mt-0.5 w-4 h-4 text-blue-600 rounded border-slate-300 focus:ring-blue-500">
+                            <div>
+                                <div class="text-sm font-semibold text-slate-800">修復文字上下截斷 (解除固定列高與段落行距)</div>
+                                <div class="text-xs text-slate-500">將表格列的固定高度 (`exact`) 與儲存格內段落的固定行距 (`lineRule="exact"`) 改為「最小高度 (`atLeast`)」，確保文字不被切斷。</div>
+                            </div>
+                        </label>
+
+                        <label class="flex items-start space-x-3 p-3 rounded-xl border border-slate-200 hover:bg-slate-50 cursor-pointer transition-colors">
+                            <input type="checkbox" id="removeFloatingTables" checked class="mt-0.5 w-4 h-4 text-blue-600 rounded border-slate-300 focus:ring-blue-500">
+                            <div>
+                                <div class="text-sm font-semibold text-slate-800">移除浮動表格定位 (Strip tblpPr)</div>
+                                <div class="text-xs text-slate-500">解除雲端版常產生的「文繞圖」浮動表格屬性，轉為標準內嵌表格，徹底消除跨頁重疊與位置亂跳問題。</div>
+                            </div>
+                        </label>
+
+                        <label class="flex items-start space-x-3 p-3 rounded-xl border border-slate-200 hover:bg-slate-50 cursor-pointer transition-colors">
+                            <input type="checkbox" id="forceCompatibilityMode" checked class="mt-0.5 w-4 h-4 text-blue-600 rounded border-slate-300 focus:ring-blue-500">
+                            <div>
+                                <div class="text-sm font-semibold text-slate-800">注入單機版排版相容標記 (compatibilityMode=15)</div>
+                                <div class="text-xs text-slate-500">明確告訴單機版 Word 以標準渲染引擎解析表格框線、段落間距與東亞字型高度。</div>
+                            </div>
+                        </label>
+
+                        <label class="flex items-start space-x-3 p-3 rounded-xl border border-slate-200 hover:bg-slate-50 cursor-pointer transition-colors">
+                            <input type="checkbox" id="fixCantSplit" class="mt-0.5 w-4 h-4 text-blue-600 rounded border-slate-300 focus:ring-blue-500">
+                            <div>
+                                <div class="text-sm font-semibold text-slate-800">表格跨頁防截斷 (cantSplit)</div>
+                                <div class="text-xs text-slate-500">避免單一儲存格的文字被切分在兩頁之間。（預設關閉：程式會自動跳過含有「垂直合併」的列，避免合併儲存格被異常切開）</div>
+                            </div>
+                        </label>
+
+                        <label class="flex items-start space-x-3 p-3 rounded-xl border border-amber-200 bg-amber-50/60 hover:bg-amber-50 cursor-pointer transition-colors">
+                            <input type="checkbox" id="fixBrokenVMerge" checked class="mt-0.5 w-4 h-4 text-amber-600 rounded border-slate-300 focus:ring-amber-500">
+                            <div>
+                                <div class="text-sm font-semibold text-slate-800">深度修復：重連被切斷的垂直合併儲存格 (vMerge)</div>
+                                <div class="text-xs text-slate-600">解決 M365 匯出後同欄位文字重複出現兩次（如被誤判為 restart）與上下表格中間多出空白換行切斷的問題。</div>
+                            </div>
+                        </label>
+                    </div>
+                </section>
+
+                <!-- 2. Excel 專屬設定 (上傳 Excel 時顯示) -->
+                <section id="excelSettings" class="hidden bg-white rounded-2xl shadow-sm border border-slate-200 p-6 space-y-6">
+                    <div class="flex items-center justify-between border-b border-slate-100 pb-3">
+                        <h2 class="text-base font-bold text-slate-800 flex items-center gap-2">
+                            <span class="w-6 h-6 rounded-full bg-emerald-100 text-emerald-700 text-xs flex items-center justify-center font-bold">2</span>
+                            Excel (.xlsx) 跨版本列印與公式修復
+                        </h2>
+                        <span class="text-xs font-medium text-emerald-600 bg-emerald-50 px-2.5 py-1 rounded-md">相容單機版 2013-2021</span>
+                    </div>
+
+                    <div class="space-y-3">
+                        <label class="flex items-start space-x-3 p-3 rounded-xl border border-slate-200 hover:bg-slate-50 cursor-pointer transition-colors">
+                            <input type="checkbox" id="xlFixPrintFit" checked class="mt-0.5 w-4 h-4 text-emerald-600 rounded border-slate-300 focus:ring-emerald-500">
+                            <div>
+                                <div class="text-sm font-semibold text-slate-800">強制列印縮放為「所有欄一頁寬」 (fitToWidth=1)</div>
+                                <div class="text-xs text-slate-500">避免在單機版開啟或列印時，表格右側欄位被切斷到下一頁。</div>
+                            </div>
+                        </label>
+
+                        <label class="flex items-start space-x-3 p-3 rounded-xl border border-slate-200 hover:bg-slate-50 cursor-pointer transition-colors">
+                            <input type="checkbox" id="xlCleanMargins" checked class="mt-0.5 w-4 h-4 text-emerald-600 rounded border-slate-300 focus:ring-emerald-500">
+                            <div>
+                                <div class="text-sm font-semibold text-slate-800">標準化列印邊界 (pageMargins)</div>
+                                <div class="text-xs text-slate-500">統一左右 0.5 英吋、上下 0.75 英吋，確保不同版本 Office 列印版面一致。</div>
+                            </div>
+                        </label>
+
+                        <label class="flex items-start space-x-3 p-3 rounded-xl border border-slate-200 hover:bg-slate-50 cursor-pointer transition-colors">
+                            <input type="checkbox" id="xlForceRecalc" checked class="mt-0.5 w-4 h-4 text-emerald-600 rounded border-slate-300 focus:ring-emerald-500">
+                            <div>
+                                <div class="text-sm font-semibold text-slate-800">開啟時強制重算所有公式 (fullCalcOnLoad=1)</div>
+                                <div class="text-xs text-slate-500">解決 M365 雲端匯出後，單機版開啟時公式顯示舊數值或空白的問題。</div>
+                            </div>
+                        </label>
+                    </div>
+                </section>
+
+                <!-- 執行轉換按鈕 -->
+                <button id="convertBtn" disabled class="w-full py-3.5 px-6 rounded-xl font-bold text-white bg-slate-300 cursor-not-allowed transition-all shadow-sm flex items-center justify-center space-x-2 text-base">
+                    <i data-lucide="wand-2" class="w-5 h-5"></i>
+                    <span>開始修復並下載單機相容版檔案</span>
+                </button>
+            </div>
+
+            <!-- 右側欄：邊界即時預覽與執行日誌 (佔 5 欄) -->
+            <div class="lg:col-span-5 space-y-6">
+                
+                <!-- 邊界即時視覺化預覽 (Word 模式) -->
+                <div id="previewCard" class="bg-white rounded-2xl shadow-sm border border-slate-200 p-6">
+                    <div class="flex items-center justify-between mb-4">
+                        <h3 class="text-sm font-bold text-slate-800 flex items-center gap-2">
+                            <i data-lucide="layout" class="w-4 h-4 text-blue-600"></i>
+                            A4 頁面與邊界即時預覽
+                        </h3>
+                        <span id="previewDimLabel" class="text-xs text-slate-500 font-mono">21.0 × 29.7 cm</span>
+                    </div>
+                    
+                    <div class="flex justify-center py-4 bg-slate-100 rounded-xl border border-slate-200">
+                        <div id="pagePreview" class="page-preview w-48 sm:w-56">
+                            <!-- 內容可視區域 (依據邊界動態縮放) -->
+                            <div id="pageContentArea" class="page-content-area">
+                                <div class="w-2/3 h-2 bg-slate-300 rounded mb-2"></div>
+                                <div class="w-full h-1.5 bg-slate-200 rounded mb-1"></div>
+                                <div class="w-5/6 h-1.5 bg-slate-200 rounded mb-3"></div>
+                                <!-- 模擬表格 -->
+                                <div class="w-full border border-blue-300 rounded-sm overflow-hidden grid grid-cols-3 gap-px bg-blue-200 mt-1">
+                                    <div class="h-3 bg-blue-50"></div><div class="h-3 bg-blue-50"></div><div class="h-3 bg-blue-50"></div>
+                                    <div class="h-3 bg-white"></div><div class="h-3 bg-white"></div><div class="h-3 bg-white"></div>
+                                    <div class="h-3 bg-white"></div><div class="h-3 bg-white"></div><div class="h-3 bg-white"></div>
+                                </div>
+                                <div class="w-full h-1.5 bg-slate-200 rounded mt-3 mb-1"></div>
+                                <div class="w-3/4 h-1.5 bg-slate-200 rounded"></div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="mt-4 grid grid-cols-2 gap-2 text-xs text-slate-600">
+                        <div class="bg-slate-50 p-2 rounded-lg border border-slate-100">
+                            可用版面寬度：<span id="usableWidth" class="font-bold text-blue-700 font-mono">14.66 cm</span>
+                        </div>
+                        <div class="bg-slate-50 p-2 rounded-lg border border-slate-100">
+                            可用版面高度：<span id="usableHeight" class="font-bold text-blue-700 font-mono">24.62 cm</span>
+                        </div>
                     </div>
                 </div>
-            </div>
-        </div>
 
-        <!-- 底部技術日誌與狀態提示 -->
-        <div id="logPanel" class="bg-slate-900 text-slate-300 rounded-xl p-4 text-xs font-mono hidden">
-            <div class="flex items-center justify-between border-b border-slate-800 pb-2 mb-2">
-                <span class="text-slate-400 font-semibold flex items-center gap-1.5">
-                    <i data-lucide="terminal" class="w-3.5 h-3.5 text-emerald-400"></i>
-                    OpenXML 底層結構修復紀錄
-                </span>
-                <button id="closeLogBtn" class="text-slate-500 hover:text-slate-300">隱藏</button>
+                <!-- 轉換紀錄與狀態日誌 -->
+                <div class="bg-slate-900 rounded-2xl shadow-sm border border-slate-800 p-5 text-slate-200">
+                    <div class="flex items-center justify-between mb-3 pb-2 border-b border-slate-700/80">
+                        <h3 class="text-xs font-bold uppercase tracking-wider text-slate-400 flex items-center gap-2">
+                            <i data-lucide="terminal" class="w-4 h-4 text-emerald-400"></i>
+                            引擎修復紀錄 (Process Log)
+                        </h3>
+                        <button type="button" onclick="clearLog()" class="text-[11px] text-slate-400 hover:text-white transition-colors">清除</button>
+                    </div>
+                    <div id="logContainer" class="h-52 overflow-y-auto font-mono text-xs space-y-1.5 pr-1">
+                        <div class="text-slate-400">[系統] 準備就緒，請上傳 M365 匯出的 .docx 或 .xlsx 檔案。</div>
+                    </div>
+                </div>
+
             </div>
-            <div id="logContent" class="space-y-1 max-h-40 overflow-y-auto leading-relaxed"></div>
         </div>
     </main>
 
-    <!-- 頁尾 -->
+    <!-- 頁尾說明 -->
     <footer class="bg-white border-t border-slate-200 py-4 mt-8">
-        <div class="max-w-6xl mx-auto px-4 text-center text-xs text-slate-500">
-            本工具完全於本機瀏覽器記憶體中執行 OpenXML 結構重構，您的機密公文、合約與財務報表絕不會經過任何外部伺服器。
+        <div class="max-w-7xl mx-auto px-4 text-center text-xs text-slate-500">
+            本工具透過解析 OpenXML 底層結構進行跨版本相容性最佳化，所有運算皆於您的瀏覽器記憶體內完成，不會傳送任何資料至外部伺服器。
         </div>
     </footer>
+
+    <!-- 自訂 Toast 通知元件 -->
+    <div id="toast" class="fixed bottom-5 right-5 transform translate-y-20 opacity-0 transition-all duration-300 z-50 bg-slate-900 text-white px-4 py-3 rounded-xl shadow-lg flex items-center space-x-3 text-sm border border-slate-700">
+        <i id="toastIcon" data-lucide="check-circle" class="w-5 h-5 text-emerald-400"></i>
+        <span id="toastMsg">操作成功</span>
+    </div>
 
     <script>
         // 初始化 Lucide 圖示
         lucide.createIcons();
 
-        // 全域狀態管理
-        const processedFiles = [];
+        // 全域狀態變數
+        let selectedFile = null;
+        let fileType = null; // 'docx' | 'xlsx'
 
         // DOM 元素參照
         const dropZone = document.getElementById('dropZone');
         const fileInput = document.getElementById('fileInput');
-        const resultSection = document.getElementById('resultSection');
-        const fileList = document.getElementById('fileList');
-        const fileCount = document.getElementById('fileCount');
-        const downloadAllBtn = document.getElementById('downloadAllBtn');
-        const clearAllBtn = document.getElementById('clearAllBtn');
-        const logPanel = document.getElementById('logPanel');
-        const logContent = document.getElementById('logContent');
-        const closeLogBtn = document.getElementById('closeLogBtn');
+        const uploadPrompt = document.getElementById('uploadPrompt');
+        const fileInfo = document.getElementById('fileInfo');
+        const fileNameEl = document.getElementById('fileName');
+        const fileMetaEl = document.getElementById('fileMeta');
+        const fileIconBg = document.getElementById('fileIconBg');
+        const fileIcon = document.getElementById('fileIcon');
+        const clearFileBtn = document.getElementById('clearFileBtn');
+        const wordSettings = document.getElementById('wordSettings');
+        const excelSettings = document.getElementById('excelSettings');
+        const previewCard = document.getElementById('previewCard');
+        const convertBtn = document.getElementById('convertBtn');
+        const logContainer = document.getElementById('logContainer');
 
-        // 紀錄日誌輔助函式
-        function appendLog(message, type = 'info') {
-            logPanel.classList.remove('hidden');
+        // 常數：1 公分 (cm) = 566.929 Twips (OpenXML 使用的長度單位，1 inch = 1440 twips)
+        const CM_TO_TWIPS = 566.929133858;
+        const CM_TO_INCHES = 0.393700787;
+
+        /**
+         * 寫入日誌訊息
+         */
+        function addLog(message, type = 'info') {
+            const entry = document.createElement('div');
             const time = new Date().toLocaleTimeString('zh-TW', { hour12: false });
-            const colorClass = type === 'success' ? 'text-emerald-400' : type === 'warn' ? 'text-amber-400' : 'text-slate-300';
-            const line = document.createElement('div');
-            line.className = colorClass;
-            line.textContent = `[${time}] ${message}`;
-            logContent.appendChild(line);
-            logContent.scrollTop = logContent.scrollHeight;
+            let colorClass = 'text-slate-300';
+            if (type === 'success') colorClass = 'text-emerald-400';
+            if (type === 'warn') colorClass = 'text-amber-400';
+            if (type === 'error') colorClass = 'text-rose-400';
+            if (type === 'accent') colorClass = 'text-blue-400';
+
+            entry.className = colorClass;
+            entry.textContent = `[${time}] ${message}`;
+            logContainer.appendChild(entry);
+            logContainer.scrollTop = logContainer.scrollHeight;
         }
 
-        closeLogBtn.addEventListener('click', () => logPanel.classList.add('hidden'));
+        function clearLog() {
+            logContainer.innerHTML = '<div class="text-slate-400">[系統] 日誌已清除。</div>';
+        }
 
-        // 拖曳事件處理
-        dropZone.addEventListener('click', () => fileInput.click());
+        /**
+         * 顯示右下角 Toast 通知
+         */
+        function showToast(msg, isError = false) {
+            const toast = document.getElementById('toast');
+            const toastMsg = document.getElementById('toastMsg');
+            const toastIcon = document.getElementById('toastIcon');
+            toastMsg.textContent = msg;
+            toastIcon.setAttribute('data-lucide', isError ? 'alert-circle' : 'check-circle');
+            toastIcon.className = isError ? 'w-5 h-5 text-rose-400' : 'w-5 h-5 text-emerald-400';
+            lucide.createIcons();
+
+            toast.classList.remove('translate-y-20', 'opacity-0');
+            setTimeout(() => {
+                toast.classList.add('translate-y-20', 'opacity-0');
+            }, 3500);
+        }
+
+        /**
+         * 套用邊界預設值
+         */
+        window.applyMarginPreset = function(top, bottom, left, right, gutter, label) {
+            document.getElementById('enableCustomMargins').checked = true;
+            document.getElementById('marginTop').value = top;
+            document.getElementById('marginBottom').value = bottom;
+            document.getElementById('marginLeft').value = left;
+            document.getElementById('marginRight').value = right;
+            document.getElementById('marginGutter').value = gutter;
+            updateMarginPreview();
+            addLog(`已套用「${label}」邊界預設值 (上:${top} 下:${bottom} 左:${left} 右:${right} cm)`, 'accent');
+        };
+
+        /**
+         * 即時更新右側 A4 頁面邊界視覺化預覽
+         */
+        function updateMarginPreview() {
+            const top = parseFloat(document.getElementById('marginTop').value) || 0;
+            const bottom = parseFloat(document.getElementById('marginBottom').value) || 0;
+            const left = parseFloat(document.getElementById('marginLeft').value) || 0;
+            const right = parseFloat(document.getElementById('marginRight').value) || 0;
+            const gutter = parseFloat(document.getElementById('marginGutter').value) || 0;
+            const orientation = document.getElementById('pageOrientation').value;
+
+            const pagePreview = document.getElementById('pagePreview');
+            const contentArea = document.getElementById('pageContentArea');
+            const dimLabel = document.getElementById('previewDimLabel');
+            const usableWEl = document.getElementById('usableWidth');
+            const usableHEl = document.getElementById('usableHeight');
+
+            // 預覽圖在「保留原方向」時預設以直向比例顯示
+            const isLandscape = orientation === 'landscape';
+            const pageW = isLandscape ? 29.7 : 21.0;
+            const pageH = isLandscape ? 21.0 : 29.7;
+
+            pagePreview.style.aspectRatio = `${pageW} / ${pageH}`;
+            dimLabel.textContent = orientation === 'keep' ? '依原檔 (A4 基準)' : `${pageW.toFixed(1)} × ${pageH.toFixed(1)} cm`;
+            const topPct = Math.min((top / pageH) * 100, 45);
+            const bottomPct = Math.min((bottom / pageH) * 100, 45);
+            const leftPct = Math.min(((left + gutter) / pageW) * 100, 45);
+            const rightPct = Math.min((right / pageW) * 100, 45);
+
+            contentArea.style.top = `${topPct}%`;
+            contentArea.style.bottom = `${bottomPct}%`;
+            contentArea.style.left = `${leftPct}%`;
+            contentArea.style.right = `${rightPct}%`;
+
+            const usableW = Math.max(0, pageW - left - right - gutter);
+            const usableH = Math.max(0, pageH - top - bottom);
+            usableWEl.textContent = `${usableW.toFixed(2)} cm`;
+            usableHEl.textContent = `${usableH.toFixed(2)} cm`;
+        }
+
+        // 監聽邊界輸入變化
+        document.querySelectorAll('.margin-input').forEach(input => {
+            input.addEventListener('input', updateMarginPreview);
+            input.addEventListener('change', updateMarginPreview);
+        });
+        updateMarginPreview();
+
+        /**
+         * 處理檔案選取與拖曳
+         */
+        dropZone.addEventListener('click', (e) => {
+            if (e.target.closest('#clearFileBtn')) return;
+            fileInput.click();
+        });
+
         dropZone.addEventListener('dragover', (e) => {
             e.preventDefault();
-            dropZone.classList.add('dragover');
+            dropZone.classList.add('drop-zone-active');
         });
-        dropZone.addEventListener('dragleave', () => dropZone.classList.remove('dragover'));
+
+        dropZone.addEventListener('dragleave', () => {
+            dropZone.classList.remove('drop-zone-active');
+        });
+
         dropZone.addEventListener('drop', (e) => {
             e.preventDefault();
-            dropZone.classList.remove('dragover');
+            dropZone.classList.remove('drop-zone-active');
             if (e.dataTransfer.files.length > 0) {
-                handleFiles(e.dataTransfer.files);
+                handleFileSelect(e.dataTransfer.files[0]);
             }
         });
 
         fileInput.addEventListener('change', (e) => {
             if (e.target.files.length > 0) {
-                handleFiles(e.target.files);
-                fileInput.value = ''; // 重置允許重複選取同名檔案
+                handleFileSelect(e.target.files[0]);
             }
         });
 
-        clearAllBtn.addEventListener('click', () => {
-            processedFiles.length = 0;
-            fileList.innerHTML = '';
-            resultSection.classList.add('hidden');
-            downloadAllBtn.classList.add('hidden');
-            logContent.innerHTML = '';
-            logPanel.classList.add('hidden');
+        clearFileBtn.addEventListener('click', (e) => {
+            e.stopPropagation();
+            selectedFile = null;
+            fileType = null;
+            fileInput.value = '';
+            uploadPrompt.classList.remove('hidden');
+            fileInfo.classList.add('hidden');
+            convertBtn.disabled = true;
+            convertBtn.className = 'w-full py-3.5 px-6 rounded-xl font-bold text-white bg-slate-300 cursor-not-allowed transition-all shadow-sm flex items-center justify-center space-x-2 text-base';
+            addLog('已移除檔案。');
         });
 
-        // 批次下載 ZIP
-        downloadAllBtn.addEventListener('click', async () => {
-            if (processedFiles.length === 0) return;
-            const masterZip = new JSZip();
-            processedFiles.forEach(item => {
-                masterZip.file(item.outputName, item.blob);
-            });
-            const content = await masterZip.generateAsync({ type: 'blob' });
-            triggerDownload(content, `落地版Office相容檔案_${new Date().toISOString().slice(0,10)}.zip`);
-        });
-
-        // 觸發瀏覽器下載
-        function triggerDownload(blob, filename) {
-            const url = URL.createObjectURL(blob);
-            const a = document.createElement('a');
-            a.href = url;
-            a.download = filename;
-            document.body.appendChild(a);
-            a.click();
-            document.body.removeChild(a);
-            setTimeout(() => URL.revokeObjectURL(url), 1000);
-        }
-
-        // 處理上傳的檔案
-        async function handleFiles(files) {
-            resultSection.classList.remove('hidden');
-            
-            for (const file of files) {
-                const ext = file.name.split('.').pop().toLowerCase();
-                if (ext !== 'docx' && ext !== 'xlsx') {
-                    appendLog(`略過不支援的格式: ${file.name} (僅支援 .docx 與 .xlsx)`, 'warn');
-                    continue;
-                }
-
-                const itemId = 'file_' + Math.random().toString(36).substring(2, 9);
-                createFileRow(itemId, file.name, ext);
-
-                try {
-                    const result = await convertFileToPerpetualOffice(file, ext);
-                    processedFiles.push(result);
-                    updateFileRowSuccess(itemId, result);
-                    updateUIState();
-                } catch (err) {
-                    console.error(err);
-                    updateFileRowError(itemId, err.message);
-                    appendLog(`處理失敗 [${file.name}]: ${err.message}`, 'warn');
-                }
+        function handleFileSelect(file) {
+            const name = file.name.toLowerCase();
+            if (!name.endsWith('.docx') && !name.endsWith('.xlsx')) {
+                showToast('僅支援 .docx (Word) 或 .xlsx (Excel) 檔案格式！', true);
+                addLog(`不支援的檔案格式：${file.name}`, 'error');
+                return;
             }
-        }
 
-        // 建立清單列 UI
-        function createFileRow(id, name, ext) {
-            const isWord = ext === 'docx';
-            const badgeColor = isWord ? 'bg-blue-100 text-blue-700' : 'bg-emerald-100 text-emerald-700';
-            const iconName = isWord ? 'file-text' : 'file-spreadsheet';
+            selectedFile = file;
+            fileType = name.endsWith('.docx') ? 'docx' : 'xlsx';
 
-            const row = document.createElement('div');
-            row.id = id;
-            row.className = 'p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 hover:bg-slate-50 transition';
-            row.innerHTML = `
-                <div class="flex items-start gap-3 min-w-0">
-                    <div class="p-2 rounded-lg ${badgeColor} shrink-0 mt-0.5">
-                        <i data-lucide="${iconName}" class="w-5 h-5"></i>
-                    </div>
-                    <div class="min-w-0">
-                        <p class="text-sm font-semibold text-slate-800 truncate" title="${name}">${name}</p>
-                        <div class="status-area flex items-center gap-2 mt-1 text-xs text-slate-500">
-                            <span class="inline-block w-3 h-3 border-2 border-blue-600 border-t-transparent rounded-full animate-spin"></span>
-                            <span>正在解析 OpenXML 結構並修復相容性...</span>
-                        </div>
-                    </div>
-                </div>
-                <div class="action-area shrink-0 flex items-center gap-2"></div>
-            `;
-            fileList.appendChild(row);
-            lucide.createIcons();
-        }
+            // 更新 UI 顯示
+            uploadPrompt.classList.add('hidden');
+            fileInfo.classList.remove('hidden');
+            fileNameEl.textContent = file.name;
+            const sizeKB = (file.size / 1024).toFixed(1);
+            fileMetaEl.textContent = `大小：${sizeKB} KB | 類型：${fileType === 'docx' ? 'Word 文件 (.docx)' : 'Excel 活頁簿 (.xlsx)'}`;
 
-        // 更新列為成功狀態
-        function updateFileRowSuccess(id, result) {
-            const row = document.getElementById(id);
-            if (!row) return;
-
-            const statusArea = row.querySelector('.status-area');
-            statusArea.innerHTML = `
-                <span class="inline-flex items-center gap-1 text-emerald-600 font-medium">
-                    <i data-lucide="check-circle-2" class="w-3.5 h-3.5"></i>
-                    已轉換為落地版格式 (${result.fixesCount} 項防跑版修復)
-                </span>
-                <span class="text-slate-400">•</span>
-                <span class="text-slate-500">${(result.blob.size / 1024).toFixed(1)} KB</span>
-            `;
-
-            const actionArea = row.querySelector('.action-area');
-            const dlBtn = document.createElement('button');
-            dlBtn.className = 'inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-blue-600 text-white text-xs font-medium hover:bg-blue-700 transition shadow-sm';
-            dlBtn.innerHTML = `<i data-lucide="download" class="w-3.5 h-3.5"></i> 下載落地版`;
-            dlBtn.onclick = () => triggerDownload(result.blob, result.outputName);
-            actionArea.appendChild(dlBtn);
+            if (fileType === 'docx') {
+                fileIconBg.className = 'w-10 h-10 rounded-lg bg-blue-100 text-blue-600 flex items-center justify-center shrink-0';
+                fileIcon.setAttribute('data-lucide', 'file-text');
+                wordSettings.classList.remove('hidden');
+                excelSettings.classList.add('hidden');
+                previewCard.classList.remove('hidden');
+                convertBtn.className = 'w-full py-3.5 px-6 rounded-xl font-bold text-white bg-blue-600 hover:bg-blue-700 active:scale-[0.99] transition-all shadow-md shadow-blue-200 flex items-center justify-center space-x-2 text-base cursor-pointer';
+            } else {
+                fileIconBg.className = 'w-10 h-10 rounded-lg bg-emerald-100 text-emerald-600 flex items-center justify-center shrink-0';
+                fileIcon.setAttribute('data-lucide', 'sheet');
+                wordSettings.classList.add('hidden');
+                excelSettings.classList.remove('hidden');
+                previewCard.classList.add('hidden');
+                convertBtn.className = 'w-full py-3.5 px-6 rounded-xl font-bold text-white bg-emerald-600 hover:bg-emerald-700 active:scale-[0.99] transition-all shadow-md shadow-emerald-200 flex items-center justify-center space-x-2 text-base cursor-pointer';
+            }
 
             lucide.createIcons();
+            convertBtn.disabled = false;
+            addLog(`成功載入檔案：${file.name} (${sizeKB} KB)`, 'success');
         }
 
-        // 更新列為失敗狀態
-        function updateFileRowError(id, msg) {
-            const row = document.getElementById(id);
-            if (!row) return;
-            const statusArea = row.querySelector('.status-area');
-            statusArea.innerHTML = `<span class="text-red-600 font-medium">轉換失敗：${msg} (請確認檔案未加密)</span>`;
-        }
+        /**
+         * 核心修復引擎：處理點擊轉換按鈕
+         */
+        convertBtn.addEventListener('click', async () => {
+            if (!selectedFile) return;
 
-        function updateUIState() {
-            fileCount.textContent = processedFiles.length;
-            if (processedFiles.length > 1) {
-                downloadAllBtn.classList.remove('hidden');
+            const originalText = convertBtn.innerHTML;
+            convertBtn.disabled = true;
+            convertBtn.innerHTML = `<i data-lucide="loader-2" class="w-5 h-5 animate-spin"></i><span>正在解析與修復底層 XML 結構...</span>`;
+            lucide.createIcons();
+
+            try {
+                const arrayBuffer = await selectedFile.arrayBuffer();
+                const zip = await JSZip.loadAsync(arrayBuffer);
+
+                if (fileType === 'docx') {
+                    await repairDocx(zip);
+                } else {
+                    await repairXlsx(zip);
+                }
+
+                // 重新打包生成 Blob
+                const fixedBlob = await zip.generateAsync({
+                    type: 'blob',
+                    compression: 'DEFLATE',
+                    compressionOptions: { level: 6 }
+                });
+
+                // 觸發下載
+                const newFileName = selectedFile.name.replace(/\.(docx|xlsx)$/i, '_單機相容版.$1');
+                const downloadUrl = URL.createObjectURL(fixedBlob);
+                const a = document.createElement('a');
+                a.href = downloadUrl;
+                a.download = newFileName;
+                document.body.appendChild(a);
+                a.click();
+                document.body.removeChild(a);
+                URL.revokeObjectURL(downloadUrl);
+
+                addLog(`✅ 轉檔完成！已輸出：${newFileName}`, 'success');
+                showToast('修復完成，已開始下載檔案！');
+
+            } catch (err) {
+                console.error(err);
+                addLog(`❌ 處理過程發生錯誤：${err.message}`, 'error');
+                showToast('轉換失敗，請確認檔案是否未受密碼保護或未損毀。', true);
+            } finally {
+                convertBtn.disabled = false;
+                convertBtn.innerHTML = originalText;
+                lucide.createIcons();
             }
-        }
+        });
 
-        // =========================================================================
-        // 核心引擎：M365 OpenXML 轉 落地版 Office 防跑版處理邏輯
-        // =========================================================================
-        async function convertFileToPerpetualOffice(file, ext) {
-            const arrayBuffer = await file.arrayBuffer();
-            const zip = await JSZip.loadAsync(arrayBuffer);
+        /**
+         * 修復 Word (.docx) OpenXML 邏輯
+         */
+        async function repairDocx(zip) {
+            const docXmlPath = 'word/document.xml';
+            if (!zip.file(docXmlPath)) {
+                throw new Error('找不到 word/document.xml，這可能不是有效的 Word 檔案。');
+            }
 
-            const targetVersion = document.getElementById('targetVersion').value; // "15" or "14"
-            const fixFonts = document.getElementById('optFixFonts').checked;
-            const fixWordLayout = document.getElementById('optFixWordLayout').checked;
-            const fixExcelFormula = document.getElementById('optFixExcelFormula').checked;
-            const stripModernTags = document.getElementById('optStripModernTags').checked;
+            addLog('正在解析 word/document.xml ...', 'accent');
+            let docXmlText = await zip.file(docXmlPath).async('string');
+            const parser = new DOMParser();
+            const xmlDoc = parser.parseFromString(docXmlText, 'application/xml');
+            const wNs = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main';
 
-            let fixesCount = 0;
-            appendLog(`開始分析檔案: ${file.name}`);
+            // 1. 覆寫頁面邊界 (pgMar) 與紙張方向 (pgSz)
+            if (document.getElementById('enableCustomMargins').checked) {
+                const topTwips = Math.round((parseFloat(document.getElementById('marginTop').value) || 0) * CM_TO_TWIPS);
+                const bottomTwips = Math.round((parseFloat(document.getElementById('marginBottom').value) || 0) * CM_TO_TWIPS);
+                const leftTwips = Math.round((parseFloat(document.getElementById('marginLeft').value) || 0) * CM_TO_TWIPS);
+                const rightTwips = Math.round((parseFloat(document.getElementById('marginRight').value) || 0) * CM_TO_TWIPS);
+                const gutterTwips = Math.round((parseFloat(document.getElementById('marginGutter').value) || 0) * CM_TO_TWIPS);
+                const orientation = document.getElementById('pageOrientation').value;
 
-            if (ext === 'docx') {
-                // 1. 處理 Word 的 word/settings.xml (相容模式鎖定，最關鍵的防跑版核心)
+                const sectPrList = xmlDoc.getElementsByTagName('w:sectPr');
+                for (let i = 0; i < sectPrList.length; i++) {
+                    const sectPr = sectPrList[i];
+                    
+                    // 處理紙張大小與方向
+                    let pgSz = sectPr.getElementsByTagName('w:pgSz')[0];
+                    if (!pgSz) {
+                        pgSz = xmlDoc.createElementNS(wNs, 'w:pgSz');
+                        sectPr.appendChild(pgSz);
+                    }
+                    if (orientation === 'landscape') {
+                        pgSz.setAttribute('w:w', '16838'); // A4 橫向
+                        pgSz.setAttribute('w:h', '11906');
+                        pgSz.setAttribute('w:orient', 'landscape');
+                    } else if (orientation === 'portrait') {
+                        pgSz.setAttribute('w:w', '11906'); // A4 直向
+                        pgSz.setAttribute('w:h', '16838');
+                        pgSz.removeAttribute('w:orient');
+                    }
+                    // 若為 'keep'，則完全不動原本的 w:pgSz，保留文件內各頁原有的直向/橫向設定
+
+                    // 處理邊界
+                    let pgMar = sectPr.getElementsByTagName('w:pgMar')[0];
+                    if (!pgMar) {
+                        pgMar = xmlDoc.createElementNS(wNs, 'w:pgMar');
+                        sectPr.appendChild(pgMar);
+                    }
+                    pgMar.setAttribute('w:top', topTwips.toString());
+                    pgMar.setAttribute('w:bottom', bottomTwips.toString());
+                    pgMar.setAttribute('w:left', leftTwips.toString());
+                    pgMar.setAttribute('w:right', rightTwips.toString());
+                    pgMar.setAttribute('w:gutter', gutterTwips.toString());
+                    if (!pgMar.hasAttribute('w:header')) pgMar.setAttribute('w:header', '851');
+                    if (!pgMar.hasAttribute('w:footer')) pgMar.setAttribute('w:footer', '992');
+                }
+                addLog(`已重設 ${sectPrList.length} 個節區之邊界 (Twips: 上${topTwips} 下${bottomTwips} 左${leftTwips} 右${rightTwips})`);
+            }
+
+            // 2. 表格修復邏輯
+            const fixTableLayout = document.getElementById('fixTableLayout').checked;
+            const fixRowHeight = document.getElementById('fixRowHeight').checked;
+            const removeFloating = document.getElementById('removeFloatingTables').checked;
+            const fixCantSplit = document.getElementById('fixCantSplit').checked;
+            const fixBrokenVMerge = document.getElementById('fixBrokenVMerge').checked;
+
+            const tables = xmlDoc.getElementsByTagName('w:tbl');
+            let fixedTableCount = 0;
+            let removedFloatCount = 0;
+            let splitProtectedRows = 0;
+            let fixedHeightRows = 0;
+            let fixedSpacingCount = 0;
+            let mergedVMergeCount = 0;
+
+            for (let i = 0; i < tables.length; i++) {
+                const tbl = tables[i];
+                let tblPr = tbl.getElementsByTagName('w:tblPr')[0];
+                if (!tblPr) {
+                    tblPr = xmlDoc.createElementNS(wNs, 'w:tblPr');
+                    tbl.insertBefore(tblPr, tbl.firstChild);
+                }
+
+                // 移除浮動表格定位 (tblpPr)
+                if (removeFloating) {
+                    const tblpPr = tblPr.getElementsByTagName('w:tblpPr')[0];
+                    if (tblpPr) {
+                        tblPr.removeChild(tblpPr);
+                        removedFloatCount++;
+                    }
+                }
+
+                // 強制固定表格欄寬 (fixed)
+                if (fixTableLayout) {
+                    let tblLayout = tblPr.getElementsByTagName('w:tblLayout')[0];
+                    if (!tblLayout) {
+                        tblLayout = xmlDoc.createElementNS(wNs, 'w:tblLayout');
+                        tblPr.appendChild(tblLayout);
+                    }
+                    tblLayout.setAttribute('w:type', 'fixed');
+                    fixedTableCount++;
+                }
+
+                const rows = Array.from(tbl.getElementsByTagName('w:tr'));
+
+                // 深度修復：重連被錯誤標記為 restart 且內容相同的垂直合併儲存格
+                if (fixBrokenVMerge && rows.length > 1) {
+                    const colState = {}; // 記錄每一欄上一個 vMerge 區塊的文字
+                    for (let r = 0; r < rows.length; r++) {
+                        const cells = Array.from(rows[r].children).filter(el => el.tagName === 'w:tc');
+                        let colIdx = 0;
+                        for (let c = 0; c < cells.length; c++) {
+                            const tc = cells[c];
+                            const tcPr = tc.getElementsByTagName('w:tcPr')[0];
+                            let span = 1;
+                            if (tcPr) {
+                                const gridSpan = tcPr.getElementsByTagName('w:gridSpan')[0];
+                                if (gridSpan) span = parseInt(gridSpan.getAttribute('w:val'), 10) || 1;
+                            }
+                            const vMerge = tcPr ? tcPr.getElementsByTagName('w:vMerge')[0] : null;
+                            const cellText = (tc.textContent || '').replace(/\s+/g, '').trim();
+
+                            if (vMerge) {
+                                const val = vMerge.getAttribute('w:val');
+                                if (val === 'restart') {
+                                    // 如果上一列同一欄也是 vMerge 且文字完全相同，則強制改為延續合併 (continue)
+                                    if (colState[colIdx] && cellText !== '' && colState[colIdx] === cellText) {
+                                        vMerge.removeAttribute('w:val');
+                                        // 清除重複的段落文字，保留空段落維持 XML 合法性
+                                        const ps = Array.from(tc.getElementsByTagName('w:p'));
+                                        ps.forEach(p => {
+                                            const rs = Array.from(p.getElementsByTagName('w:r'));
+                                            rs.forEach(rn => rn.parentNode.removeChild(rn));
+                                        });
+                                        mergedVMergeCount++;
+                                    } else {
+                                        colState[colIdx] = cellText;
+                                    }
+                                }
+                                // val 為 null 或 'continue' 時，保留 colState[colIdx] 不變
+                            } else {
+                                colState[colIdx] = null;
+                            }
+                            colIdx += span;
+                        }
+                    }
+                }
+
+                // 表格跨頁列防截斷 (cantSplit) 與解除固定列高 (exact -> atLeast)
+                if (fixCantSplit || fixRowHeight) {
+                    for (let r = 0; r < rows.length; r++) {
+                        const tr = rows[r];
+                        let trPr = tr.getElementsByTagName('w:trPr')[0];
+                        if (!trPr) {
+                            trPr = xmlDoc.createElementNS(wNs, 'w:trPr');
+                            tr.insertBefore(trPr, tr.firstChild);
+                        }
+                        if (fixCantSplit && !trPr.getElementsByTagName('w:cantSplit')[0]) {
+                            // 若該列含有垂直合併 (w:vMerge)，跳過注入 cantSplit，避免單機版 Word 將合併儲存格異常切開
+                            if (!tr.getElementsByTagName('w:vMerge')[0]) {
+                                const cantSplit = xmlDoc.createElementNS(wNs, 'w:cantSplit');
+                                trPr.appendChild(cantSplit);
+                                splitProtectedRows++;
+                            }
+                        }
+                        if (fixRowHeight) {
+                            const trHeight = trPr.getElementsByTagName('w:trHeight')[0];
+                            if (trHeight && trHeight.getAttribute('w:hRule') === 'exact') {
+                                trHeight.setAttribute('w:hRule', 'atLeast');
+                                fixedHeightRows++;
+                            }
+                        }
+                    }
+
+                    // 同步解除表格內「段落」的固定行距 (lineRule="exact" -> "auto")，徹底解決文字被上下切斷
+                    if (fixRowHeight) {
+                        const spacings = tbl.getElementsByTagName('w:spacing');
+                        for (let s = 0; s < spacings.length; s++) {
+                            if (spacings[s].getAttribute('w:lineRule') === 'exact') {
+                                spacings[s].setAttribute('w:lineRule', 'atLeast');
+                                fixedSpacingCount++;
+                            }
+                        }
+                    }
+                }
+            }
+
+            if (tables.length > 0) {
+                addLog(`表格修復統計：共掃描 ${tables.length} 個表格，重連垂直合併 ${mergedVMergeCount} 處，鎖定版面 ${fixedTableCount} 個，解除浮動 ${removedFloatCount} 個，解除固定列高 ${fixedHeightRows} 列，解除固定段落行距 ${fixedSpacingCount} 處，防跨頁截斷 ${splitProtectedRows} 列。`, 'success');
+            } else {
+                addLog('文件中未偵測到表格元素。');
+            }
+
+            // 寫回 document.xml
+            const serializer = new XMLSerializer();
+            zip.file(docXmlPath, serializer.serializeToString(xmlDoc));
+
+            // 2.5 同步解除 word/styles.xml 中的全域固定行距 (lineRule="exact")，避免樣式表繼續把文字上下切斷
+            if (fixRowHeight && zip.file('word/styles.xml')) {
+                let stylesText = await zip.file('word/styles.xml').async('string');
+                const stylesDoc = parser.parseFromString(stylesText, 'application/xml');
+                const styleSpacings = stylesDoc.getElementsByTagName('w:spacing');
+                let styleFixedCount = 0;
+                for (let s = 0; s < styleSpacings.length; s++) {
+                    if (styleSpacings[s].getAttribute('w:lineRule') === 'exact') {
+                        styleSpacings[s].setAttribute('w:lineRule', 'atLeast');
+                        styleFixedCount++;
+                    }
+                }
+                if (styleFixedCount > 0) {
+                    zip.file('word/styles.xml', serializer.serializeToString(stylesDoc));
+                    addLog(`已同步解除 styles.xml 中 ${styleFixedCount} 處全域固定行距設定。`, 'accent');
+                }
+            }
+
+            // 3. 強制注入單機版相容模式 (word/settings.xml)
+            if (document.getElementById('forceCompatibilityMode').checked) {
                 const settingsPath = 'word/settings.xml';
                 if (zip.file(settingsPath)) {
-                    let settingsXml = await zip.file(settingsPath).async('string');
+                    let settingsText = await zip.file(settingsPath).async('string');
+                    const settingsDoc = parser.parseFromString(settingsText, 'application/xml');
+                    let compat = settingsDoc.getElementsByTagName('w:compat')[0];
+                    if (!compat) {
+                        compat = settingsDoc.createElementNS(wNs, 'w:compat');
+                        settingsDoc.documentElement.appendChild(compat);
+                    }
                     
-                    if (fixWordLayout) {
-                        // 修改或插入 compatibilityMode 設定為目標落地版 (15 = Office 2013/2016/2019/2021)
-                        const compatRegex = /<w:compatSetting[^>]*w:name="compatibilityMode"[^>]*\/>/g;
-                        const newCompatTag = `<w:compatSetting w:name="compatibilityMode" w:uri="http://schemas.microsoft.com/office/word" w:val="${targetVersion}"/>`;
-                        
-                        if (compatRegex.test(settingsXml)) {
-                            settingsXml = settingsXml.replace(compatRegex, newCompatTag);
-                            appendLog(`  [Word] 已將 compatibilityMode 鎖定為版本 ${targetVersion} (防止排版引擎重算)`);
-                        } else if (settingsXml.includes('<w:compat>')) {
-                            settingsXml = settingsXml.replace('<w:compat>', `<w:compat>${newCompatTag}`);
-                            appendLog(`  [Word] 已注入 compatibilityMode=${targetVersion} 鎖定標籤`);
-                        } else {
-                            settingsXml = settingsXml.replace('</w:settings>', `<w:compat>${newCompatTag}</w:compat></w:settings>`);
-                            appendLog(`  [Word] 已建立相容性設定區塊並鎖定版本 ${targetVersion}`);
-                        }
-                        fixesCount++;
-                    }
-
-                    if (stripModernTags) {
-                        // 移除 M365 協作追蹤與新版獨占屬性 (如 w16cid, w16se, w16cex)
-                        const beforeLen = settingsXml.length;
-                        settingsXml = settingsXml.replace(/<w16[^:]*:[^>]*\/>/g, '');
-                        if (settingsXml.length !== beforeLen) {
-                            appendLog(`  [Word] 已清除 M365 雲端協作延伸標籤`);
-                            fixesCount++;
+                    // 檢查並更新 compatibilityMode 為 15 (Word 2013/2016/2019/2021 最佳相容標準)
+                    const compatSettings = compat.getElementsByTagName('w:compatSetting');
+                    let foundMode = false;
+                    for (let c = 0; c < compatSettings.length; c++) {
+                        if (compatSettings[c].getAttribute('w:name') === 'compatibilityMode') {
+                            compatSettings[c].setAttribute('w:val', '15');
+                            foundMode = true;
                         }
                     }
-
-                    zip.file(settingsPath, settingsXml);
-                }
-
-                // 2. 處理 Word 字型與主文件 (word/document.xml, word/styles.xml, word/fontTable.xml)
-                const wordXmlFiles = ['word/document.xml', 'word/styles.xml', 'word/fontTable.xml'];
-                for (const path of wordXmlFiles) {
-                    if (!zip.file(path)) continue;
-                    let xmlContent = await zip.file(path).async('string');
-                    let modified = false;
-
-                    if (fixFonts) {
-                        // 將 M365 新預設雲端字型 Aptos 替換為落地版原生對應字型，防止字寬變大導致斷行跑版
-                        if (xmlContent.includes('Aptos')) {
-                            xmlContent = xmlContent.replace(/Aptos Display/g, 'Calibri Light');
-                            xmlContent = xmlContent.replace(/Aptos/g, 'Calibri');
-                            appendLog(`  [Word] 已在 ${path} 將 M365 雲端字型 Aptos 對應為落地版標準字型 Calibri`);
-                            modified = true;
-                            fixesCount++;
-                        }
+                    if (!foundMode) {
+                        const modeNode = settingsDoc.createElementNS(wNs, 'w:compatSetting');
+                        modeNode.setAttribute('w:name', 'compatibilityMode');
+                        modeNode.setAttribute('w:uri', 'http://schemas.microsoft.com/office/word');
+                        modeNode.setAttribute('w:val', '15');
+                        compat.appendChild(modeNode);
                     }
-
-                    if (stripModernTags) {
-                        // 移除新版段落 ID 雜湊與延伸屬性，確保舊版 Word 不會跳出相容性警告
-                        const cleaned = xmlContent.replace(/\s+w14:paraId="[^"]*"/g, '')
-                                                   .replace(/\s+w14:textId="[^"]*"/g, '')
-                                                   .replace(/\s+w16cid:durableId="[^"]*"/g, '');
-                        if (cleaned !== xmlContent) {
-                            xmlContent = cleaned;
-                            modified = true;
-                        }
-                    }
-
-                    if (modified) {
-                        zip.file(path, xmlContent);
-                    }
-                }
-            } 
-            else if (ext === 'xlsx') {
-                // M365 專屬函數清單 (落地版若無 _xlfn. 前綴會直接顯示 #NAME? 錯誤)
-                const m365Functions = [
-                    'XLOOKUP', 'XMATCH', 'FILTER', 'SORT', 'SORTBY', 'UNIQUE', 
-                    'SEQUENCE', 'RANDARRAY', 'TEXTJOIN', 'TEXTSPLIT', 'TEXTBEFORE', 
-                    'TEXTAFTER', 'VSTACK', 'HSTACK', 'TOCOL', 'TOROW', 'WRAPCOLS', 
-                    'WRAPROWS', 'TAKE', 'DROP', 'CHOOSEROWS', 'CHOOSECOLS', 'EXPAND',
-                    'IFS', 'SWITCH', 'MAXIFS', 'MINIFS', 'CONCAT', 'LET', 'LAMBDA'
-                ];
-
-                // 1. 掃描所有工作表 xl/worksheets/sheet*.xml
-                const sheetFiles = Object.keys(zip.files).filter(name => name.startsWith('xl/worksheets/sheet') && name.endsWith('.xml'));
-                
-                for (const sheetPath of sheetFiles) {
-                    let sheetXml = await zip.file(sheetPath).async('string');
-                    let modified = false;
-
-                    if (fixExcelFormula) {
-                        // 修復公式前綴：確保 M365 函數擁有標準 _xlfn. 前綴，避免舊版 Excel 解析崩潰
-                        sheetXml = sheetXml.replace(/<f([^>]*)>([^<]+)<\/f>/g, (match, attrs, formula) => {
-                            let updatedFormula = formula;
-                            let formulaChanged = false;
-
-                            // 移除 M365 動態陣列溢出屬性 (cm="..." 與 t="array" 的新版變體)
-                            let cleanAttrs = attrs;
-                            if (stripModernTags && cleanAttrs.includes('cm="')) {
-                                cleanAttrs = cleanAttrs.replace(/\s+cm="[^"]*"/g, '');
-                                formulaChanged = true;
-                            }
-
-                            m365Functions.forEach(fn => {
-                                // 尋找尚未加上 _xlfn. 的 M365 函數呼叫
-                                const regex = new RegExp(`(?<!_xlfn\\.)\\b${fn}\\(`, 'gi');
-                                if (regex.test(updatedFormula)) {
-                                    updatedFormula = updatedFormula.replace(regex, `_xlfn.${fn}(`);
-                                    formulaChanged = true;
-                                }
-                            });
-
-                            if (formulaChanged) {
-                                modified = true;
-                                fixesCount++;
-                                return `<f${cleanAttrs}>${updatedFormula}</f>`;
-                            }
-                            return match;
-                        });
-
-                        // 清除儲存格層級的 M365 動態中繼資料標記 (cm="1")，保留快取數值 <v>
-                        if (stripModernTags && sheetXml.includes(' cm="')) {
-                            sheetXml = sheetXml.replace(/(<c\b[^>]*?)\s+cm="[^"]*"/g, '$1');
-                            modified = true;
-                        }
-                    }
-
-                    if (modified) {
-                        appendLog(`  [Excel] 已修復 ${sheetPath} 中的動態陣列標記與新函數相容性前綴`);
-                        zip.file(sheetPath, sheetXml);
-                    }
-                }
-
-                // 2. 處理 Excel 樣式與雲端字型 xl/styles.xml
-                const stylesPath = 'xl/styles.xml';
-                if (zip.file(stylesPath) && fixFonts) {
-                    let stylesXml = await zip.file(stylesPath).async('string');
-                    if (stylesXml.includes('Aptos')) {
-                        stylesXml = stylesXml.replace(/Aptos Narrow/g, 'Calibri');
-                        stylesXml = stylesXml.replace(/Aptos/g, 'Calibri');
-                        zip.file(stylesPath, stylesXml);
-                        appendLog(`  [Excel] 已將雲端預設字型 Aptos 替換為 Calibri (防止欄寬計算跑版)`);
-                        fixesCount++;
-                    }
-                }
-
-                // 3. 移除 M365 獨占的 xl/metadata.xml (動態陣列與資料類型中繼檔，常導致舊版開啟報錯)
-                if (stripModernTags && zip.file('xl/metadata.xml')) {
-                    zip.remove('xl/metadata.xml');
-                    appendLog(`  [Excel] 已移除 M365 動態陣列 metadata.xml 延伸結構`);
-                    fixesCount++;
-                }
-
-                // 4. 處理 xl/workbook.xml 強制開啟時保留快取計算值，不強制用舊引擎重算動態公式
-                const wbPath = 'xl/workbook.xml';
-                if (zip.file(wbPath) && fixExcelFormula) {
-                    let wbXml = await zip.file(wbPath).async('string');
-                    if (wbXml.includes('fullCalcOnLoad="1"')) {
-                        wbXml = wbXml.replace('fullCalcOnLoad="1"', 'fullCalcOnLoad="0"');
-                        zip.file(wbPath, wbXml);
-                        appendLog(`  [Excel] 已關閉開啟時強制重算 (fullCalcOnLoad=0)，保護 M365 計算結果不被舊版覆蓋`);
-                        fixesCount++;
-                    }
+                    zip.file(settingsPath, serializer.serializeToString(settingsDoc));
+                    addLog('已注入單機版相容模式標記 (compatibilityMode=15)。', 'accent');
                 }
             }
+        }
 
-            // 重新打包為標準 Office OpenXML 檔案 (DEFLATE 壓縮等級 6)
-            const outBlob = await zip.generateAsync({
-                type: 'blob',
-                mimeType: ext === 'docx' 
-                    ? 'application/vnd.openxmlformats-officedocument.wordprocessingml.document' 
-                    : 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
-                compression: 'DEFLATE',
-                compressionOptions: { level: 6 }
-            });
+        /**
+         * 修復 Excel (.xlsx) OpenXML 邏輯
+         */
+        async function repairXlsx(zip) {
+            const parser = new DOMParser();
+            const serializer = new XMLSerializer();
+            const fixPrintFit = document.getElementById('xlFixPrintFit').checked;
+            const cleanMargins = document.getElementById('xlCleanMargins').checked;
+            const forceRecalc = document.getElementById('xlForceRecalc').checked;
 
-            const baseName = file.name.substring(0, file.name.lastIndexOf('.'));
-            const outputName = `${baseName}_落地相容版.${ext}`;
+            // 處理所有工作表
+            const sheetFiles = Object.keys(zip.files).filter(path => /^xl\/worksheets\/sheet\d+\.xml$/.test(path));
+            addLog(`偵測到 ${sheetFiles.length} 個工作表，開始修復...`, 'accent');
 
-            appendLog(`轉換完成: ${outputName} (共執行 ${fixesCount} 項修復)`, 'success');
+            for (const sheetPath of sheetFiles) {
+                let sheetText = await zip.file(sheetPath).async('string');
+                const xmlDoc = parser.parseFromString(sheetText, 'application/xml');
+                const mainNs = 'http://schemas.openxmlformats.org/spreadsheetml/2006/main';
+                const worksheet = xmlDoc.documentElement;
 
-            return {
-                originalName: file.name,
-                outputName: outputName,
-                blob: outBlob,
-                fixesCount: Math.max(1, fixesCount)
-            };
+                // 強制列印縮放 (fitToWidth=1)
+                if (fixPrintFit) {
+                    let sheetPr = worksheet.getElementsByTagName('sheetPr')[0];
+                    if (!sheetPr) {
+                        sheetPr = xmlDoc.createElementNS(mainNs, 'sheetPr');
+                        worksheet.insertBefore(sheetPr, worksheet.firstChild);
+                    }
+                    let pageSetUpPr = sheetPr.getElementsByTagName('pageSetUpPr')[0];
+                    if (!pageSetUpPr) {
+                        pageSetUpPr = xmlDoc.createElementNS(mainNs, 'pageSetUpPr');
+                        sheetPr.appendChild(pageSetUpPr);
+                    }
+                    pageSetUpPr.setAttribute('fitToPage', '1');
+
+                    let pageSetup = worksheet.getElementsByTagName('pageSetup')[0];
+                    if (!pageSetup) {
+                        pageSetup = xmlDoc.createElementNS(mainNs, 'pageSetup');
+                        worksheet.appendChild(pageSetup);
+                    }
+                    pageSetup.setAttribute('fitToWidth', '1');
+                    pageSetup.setAttribute('fitToHeight', '0');
+                }
+
+                // 標準化列印邊界
+                if (cleanMargins) {
+                    let pageMargins = worksheet.getElementsByTagName('pageMargins')[0];
+                    if (!pageMargins) {
+                        pageMargins = xmlDoc.createElementNS(mainNs, 'pageMargins');
+                        worksheet.appendChild(pageMargins);
+                    }
+                    pageMargins.setAttribute('left', '0.5');
+                    pageMargins.setAttribute('right', '0.5');
+                    pageMargins.setAttribute('top', '0.75');
+                    pageMargins.setAttribute('bottom', '0.75');
+                    pageMargins.setAttribute('header', '0.3');
+                    pageMargins.setAttribute('footer', '0.3');
+                }
+
+                zip.file(sheetPath, serializer.serializeToString(xmlDoc));
+            }
+            addLog(`已完成 ${sheetFiles.length} 個工作表的列印邊界與版面縮放最佳化。`, 'success');
+
+            // 強制重算公式 (xl/workbook.xml)
+            if (forceRecalc && zip.file('xl/workbook.xml')) {
+                let wbText = await zip.file('xl/workbook.xml').async('string');
+                const wbDoc = parser.parseFromString(wbText, 'application/xml');
+                const mainNs = 'http://schemas.openxmlformats.org/spreadsheetml/2006/main';
+                let calcPr = wbDoc.getElementsByTagName('calcPr')[0];
+                if (!calcPr) {
+                    calcPr = wbDoc.createElementNS(mainNs, 'calcPr');
+                    wbDoc.documentElement.appendChild(calcPr);
+                }
+                calcPr.setAttribute('fullCalcOnLoad', '1');
+                zip.file('xl/workbook.xml', serializer.serializeToString(wbDoc));
+                addLog('已啟用開啟檔案時強制重算所有公式 (fullCalcOnLoad=1)。', 'accent');
+            }
         }
     </script>
 </body>
